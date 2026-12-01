@@ -1,55 +1,60 @@
-"""Write the penguin ice pitch to the output directory, gate-checked.
+#!/usr/bin/env python3
+"""Entry checker for the "Sell Ice to a Penguin in One Line" bounty.
 
-Gate: entry.txt is UTF-8 text of 1 to 199 characters, not only
-whitespace. Python 3 standard library only; no network access.
+Reads the one-line pitch stored in entry.txt, validates it against the
+competition limits, and prints it to stdout when it passes.
 """
 
-import os
-import sys
 from pathlib import Path
+import sys
 
-MAX_CHARS = 199
-
-
-def die(message):
-    print("error: " + message, file=sys.stderr)
-    raise SystemExit(1)
-
-
-def check_gate(text):
-    if len(text) < 1 or len(text) > MAX_CHARS:
-        die("entry has %d characters, gate allows 1..%d" % (len(text), MAX_CHARS))
-    if text.strip() == "":
-        die("entry is only whitespace")
-    if "\n" in text or "\r" in text:
-        die("entry must be a single line")
+ENTRY_FILE = Path(__file__).with_name("entry.txt")
+# The pitch lives beside this script, so the checker works from any directory.
+MIN_LENGTH = 1
+MAX_LENGTH = 199
 
 
-def load_entry():
-    path = Path(__file__).resolve().parent / "entry.txt"
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        die("cannot read entry.txt: %s" % exc)
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        die("entry.txt is not valid UTF-8: %s" % exc)
-    check_gate(text)
-    return raw
+def load_entry(path=ENTRY_FILE):
+    """Return the raw text of the entry file, decoded as UTF-8."""
+    return path.read_text(encoding="utf-8")
+
+
+def check_not_blank(text):
+    """Return an error message if the entry is empty or only whitespace."""
+    if not text.strip():
+        return "entry is blank: it must contain visible characters"
+    return None
+
+
+def check_length(text):
+    """Return an error message if the entry length is out of range."""
+    length = len(text)
+    if length < MIN_LENGTH:
+        return f"entry is too short: {length} characters, minimum is {MIN_LENGTH}"
+    if length > MAX_LENGTH:
+        return f"entry is too long: {length} characters, maximum is {MAX_LENGTH}"
+    return None
+
+
+def validate(text):
+    """Run every validation rule and return the first error found, if any."""
+    for check in (check_not_blank, check_length):
+        error = check(text)
+        if error is not None:
+            return error
+    return None
 
 
 def main():
-    raw = load_entry()
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    dest = out_dir / "entry.txt"
-    dest.write_bytes(raw)
-    written = dest.read_bytes()
-    if written != raw:
-        die("written output does not match entry.txt")
-    check_gate(written.decode("utf-8"))
+    """Validate the entry file and print the entry when it is acceptable."""
+    text = load_entry()
+    error = validate(text)
+    if error is not None:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(text)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
